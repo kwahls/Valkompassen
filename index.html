@@ -1,0 +1,1286 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Valkompassen</title>
+<meta name="claude:search" content="Valkompassen är ett planeringsverktyg där du matar in inkomst, konsumtion eller sparande och engångsbelopp år för år i en tabell med upp till 100 år. Sparandet fördelas per år mellan dina tillgångar i procent. Du väljer själv antal simuleringsår. Visar nominella och reala värden i en graf. Kan klistra in data från Excel.">
+<style>
+  :root {
+    --bg: #eef6f6;
+    --surface: #ffffff;
+    --text: #0d2a34;
+    --muted: #5b7078;
+    --line: #d5e4e6;
+    --accent: #0f766e;
+    --accent-soft: #d7efec;
+    --gold: #c9962e;
+    --ocean: #0b3b4a;
+    --danger: #b4443a;
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #071d25;
+      --surface: #0d2a34;
+      --text: #e6f2f2;
+      --muted: #94adb3;
+      --line: #1d4451;
+      --accent: #3fc1b3;
+      --accent-soft: #123a3d;
+      --gold: #e3b553;
+      --ocean: #04161c;
+      --danger: #ef8175;
+      color-scheme: dark;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #071d25; --surface: #0d2a34; --text: #e6f2f2; --muted: #94adb3;
+    --line: #1d4451; --accent: #3fc1b3; --accent-soft: #123a3d; --gold: #e3b553;
+    --ocean: #04161c; --danger: #ef8175; color-scheme: dark;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100%;
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  }
+
+  header {
+    background: var(--ocean);
+    color: #e9f6f6;
+    padding: 18px 28px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  header h1 { font-size: 1.5rem; margin: 0; letter-spacing: 0.02em; }
+  header p { margin: 2px 0 0; opacity: 0.75; font-size: 0.92rem; }
+  .logo { width: 60px; height: 60px; flex: none; }
+
+  .wrap {
+    max-width: 1880px;
+    margin: 0 auto;
+    padding: 20px 28px;
+    display: grid;
+    gap: 20px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px 20px;
+    min-width: 0;
+  }
+  .card h2 { font-size: 1rem; margin: 0 0 6px; }
+  .hint { font-size: 0.84rem; color: var(--muted); line-height: 1.45; margin: 0 0 12px; }
+  .formula {
+    font-size: 0.92rem;
+    background: var(--bg);
+    border-radius: 8px;
+    padding: 8px 12px;
+    margin: 0 0 12px;
+  }
+  .info {
+    font-size: 0.86rem;
+    background: var(--accent-soft);
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin: 0;
+  }
+
+  /* Överst: tillgångar och antaganden bredvid varandra */
+  .top {
+    display: grid;
+    grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  @media (max-width: 1000px) { .top { grid-template-columns: 1fr; } }
+
+  .asset-grid {
+    display: grid;
+    grid-template-columns: minmax(150px, 1.4fr) minmax(110px, 1fr) minmax(80px, 0.6fr) minmax(80px, 0.6fr) minmax(120px, 1fr) minmax(120px, 1fr) 36px;
+    gap: 8px 10px;
+    align-items: center;
+  }
+  .asset-grid .head { font-size: 0.78rem; color: var(--muted); }
+  .asset-grid input { margin: 0; padding: 8px 10px; font-size: 0.95rem; min-width: 0; }
+  .asset-grid input.na { opacity: 0.35; cursor: not-allowed; background: transparent; }
+  .asset-grid select { margin: 0; padding: 8px 10px; font-size: 0.95rem; min-width: 0; width: 100%; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit; }
+
+  label { display: block; font-size: 0.85rem; color: var(--muted); }
+  label input { margin-top: 4px; }
+  input {
+    width: 100%;
+    padding: 9px 10px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+  }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 12px; }
+
+  button {
+    font: inherit;
+    cursor: pointer;
+    border-radius: 8px;
+    border: 1px solid var(--line);
+    background: var(--bg);
+    color: var(--text);
+    padding: 8px 12px;
+  }
+  button:disabled { opacity: 0.35; cursor: not-allowed; }
+  button.icon { padding: 6px 0; width: 36px; color: var(--danger); }
+  button.add {
+    margin-top: 12px;
+    width: 100%;
+    background: transparent;
+    color: var(--accent);
+    border: 1px dashed var(--accent);
+  }
+
+  /* Nyckeltal */
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+    gap: 14px;
+  }
+  .stat { padding: 14px 18px; }
+  .stat .label { font-size: 0.82rem; color: var(--muted); }
+  .stat .value { font-size: 1.45rem; font-weight: 650; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .stat.highlight { border-color: var(--accent); background: var(--accent-soft); }
+  .neg-text { color: var(--danger); }
+
+  /* Graf */
+  .chart-wrap { width: 100%; position: relative; }
+  .chart-tip { position: absolute; top: 8px; pointer-events: none; background: var(--ocean); color: #e9f6f6; border-radius: 10px; padding: 10px 12px; font-size: 0.84rem; min-width: 240px; z-index: 5; box-shadow: 0 6px 18px rgba(0,0,0,0.25); }
+  .tt-head { font-weight: 650; margin-bottom: 6px; }
+  .tt-row { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .tt-sw { width: 10px; height: 10px; border-radius: 2px; display: inline-block; }
+  .tt-l { flex: 1; opacity: 0.85; }
+  .tt-v { font-variant-numeric: tabular-nums; font-weight: 600; }
+  svg.chart { width: 100%; height: auto; display: block; }
+  .grid { stroke: var(--line); stroke-width: 1; }
+  .axis-label { fill: var(--muted); font-size: 14px; }
+  .nom { stroke: var(--accent); stroke-width: 4.5; fill: none; }
+  .area { fill: var(--accent); opacity: 0.12; }
+  .real { stroke: var(--gold); stroke-width: 3; fill: none; stroke-dasharray: 8 6; }
+  .chart-bottom { display: grid; grid-template-columns: 1fr minmax(260px, 380px); gap: 20px; align-items: start; margin-top: 8px; }
+  @media (max-width: 1000px) { .chart-bottom { grid-template-columns: 1fr; } }
+
+  .legend { display: flex; gap: 18px; font-size: 0.88rem; color: var(--muted); flex-wrap: wrap; }
+  .legend span::before {
+    content: ""; display: inline-block; width: 18px; height: 3px;
+    vertical-align: middle; margin-right: 6px; border-radius: 2px; background: currentColor;
+  }
+  .legend .n::before { background: var(--accent); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .legend .g::before { background: var(--muted); }
+  .legend .t::before { background: #e0584c; }
+  .legend .fan::before { background: rgba(63, 193, 179, 0.35); }
+  .taxband { fill: #e0584c; opacity: 0.18; }
+  .fan-outer { fill: var(--accent); opacity: 0.06; }
+  .fan-inner { fill: var(--accent); opacity: 0.14; }
+  .fan-median { fill: none; stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: 6 4; }
+
+  .insight {
+    padding: 14px 16px;
+    border-left: 4px solid var(--gold);
+    background: var(--bg);
+    border-radius: 8px;
+    font-size: 0.95rem;
+    line-height: 1.5;
+  }
+  .insight.warn { border-left-color: var(--danger); }
+
+  /* Kalkylblad */
+  .sheet-wrap {
+    overflow: auto;
+    max-height: 72vh;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    margin-bottom: 8px;
+  }
+  table.sheet {
+    border-collapse: separate;
+    border-spacing: 0;
+    width: 100%;
+    font-size: 0.92rem;
+    font-variant-numeric: tabular-nums;
+  }
+  table.sheet th, table.sheet td {
+    padding: 0;
+    border-bottom: 1px solid var(--line);
+    border-right: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  table.sheet th {
+    position: sticky; top: 0; z-index: 2;
+    background: var(--surface);
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 0.8rem;
+    text-align: center;
+    padding: 9px 10px;
+    line-height: 1.3;
+    white-space: normal;
+    min-width: 120px;
+    vertical-align: bottom;
+  }
+  table.sheet th:first-child, table.sheet td.year {
+    position: sticky; left: 0; z-index: 1;
+    background: var(--surface);
+    text-align: left;
+    padding: 0 12px;
+    font-weight: 650;
+    min-width: 76px;
+  }
+  table.sheet th:first-child { z-index: 3; }
+  table.sheet th.grp {
+    background: var(--accent-soft);
+    color: var(--text);
+    font-weight: 650;
+    font-size: 0.86rem;
+  }
+  table.sheet th.alloc-h {
+    background: var(--accent-soft);
+    color: var(--text);
+    font-weight: 600;
+    min-width: 150px;
+  }
+  table.sheet td.alloc { background: var(--accent-soft); }
+  table.sheet td.calc.alloc-sum { background: var(--accent-soft); color: var(--text); font-weight: 600; text-align: center; }
+  table.sheet td.calc.alloc-sum.neg { color: var(--danger); }
+  button.small { padding: 2px 8px; font-size: 0.75rem; margin-top: 4px; }
+  table.sheet td.alloc input.needed::placeholder { color: var(--accent); opacity: 1; }
+  table.sheet th.comment-h { min-width: 240px; }
+  table.sheet td.comment input { text-align: left; min-width: 240px; }
+  table.sheet td input {
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    text-align: right;
+    padding: 9px 10px;
+    min-width: 110px;
+    width: 100%;
+  }
+  table.sheet td.alloc input { text-align: center; font-weight: 600; min-width: 140px; }
+  table.sheet td input:focus { outline: 2px solid var(--accent); outline-offset: -2px; background: var(--bg); }
+  table.sheet td input::placeholder { color: var(--muted); opacity: 0.7; }
+  table.sheet td input.inherited { color: var(--muted); font-style: italic; }
+  table.sheet td input.neg { color: var(--danger); }
+  table.sheet td.calc {
+    background: var(--bg);
+    color: var(--muted);
+    text-align: right;
+    padding: 9px 10px;
+  }
+  table.sheet td.calc.strong { color: var(--text); font-weight: 600; }
+  table.sheet td.neg { color: var(--danger); }
+  table.sheet tr.beyond { display: none; }
+  .sep { border-left: 2px solid var(--accent) !important; }
+
+  .sheet-note { font-size: 0.82rem; color: var(--muted); line-height: 1.5; margin: 6px 2px 0; }
+
+  .chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--text); border-radius: 999px; padding: 4px 12px; font-size: 0.84rem; cursor: pointer; }
+  .chip.off { opacity: 0.4; }
+  select#dist-year { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
+  .sw { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+
+  footer {
+    max-width: 1880px;
+    margin: 0 auto;
+    padding: 0 28px 28px;
+    color: var(--muted);
+    font-size: 0.82rem;
+    line-height: 1.5;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <svg class="logo" viewBox="0 0 64 64" role="img" aria-label="Valkompassen: blåval i en kompass">
+    <circle cx="32" cy="32" r="31" fill="#0b3b4a" stroke="#e3b553" stroke-width="2.5"/>
+    <circle cx="32" cy="32" r="25.5" fill="none" stroke="#e3b553" stroke-width="0.9" stroke-dasharray="1.2 2.2" opacity="0.8"/>
+    <path d="M32 5 L34.2 11 L32 9.6 L29.8 11 Z" fill="#e3b553"/>
+    <path d="M32 59 L34.2 53 L32 54.4 L29.8 53 Z" fill="#e3b553" opacity="0.6"/>
+    <path d="M59 32 L53 34.2 L54.4 32 L53 29.8 Z" fill="#e3b553" opacity="0.6"/>
+    <path d="M5 32 L11 34.2 L9.6 32 L11 29.8 Z" fill="#e3b553" opacity="0.6"/>
+    <text x="32" y="12.5" font-family="system-ui, sans-serif" font-size="5" font-weight="700" fill="#e3b553" text-anchor="middle">N</text>
+    <g transform="translate(32 32) scale(0.058) translate(-490 -490)">
+      <path d="M345 318 C320 300 280 290 275 260 C270 230 290 205 310 207 C335 210 348 240 345 318 Z" fill="#1b98d1"/>
+      <path d="M370 335 C380 300 395 275 395 250 C395 225 420 225 432 245 C445 265 430 300 410 320 C400 332 385 336 370 335 Z" fill="#1b98d1"/>
+      <path d="M752 432 C722 382 690 322 676 282 C722 300 752 340 772 382 Z" fill="#1b98d1"/>
+      <path d="M772 382 C800 340 860 300 902 275 C900 322 878 400 800 442 C790 447 778 440 772 432 Z" fill="#1b98d1"/>
+      <path d="M772 382 C800 340 860 300 902 275 C898 290 890 305 880 318 C850 345 815 365 782 385 Z" fill="#1579b0"/>
+      <path d="M130 648 C92 620 78 560 80 500 C82 420 120 360 200 350 C300 338 430 355 560 400 C640 428 700 438 735 440 C770 440 785 470 790 520 C795 590 760 640 690 680 C650 700 630 700 620 705 C600 720 540 740 460 745 C380 750 290 745 230 720 C190 705 150 680 130 648 Z" fill="#1b98d1"/>
+      <path d="M790 440 C800 500 800 560 770 610 C740 650 690 690 620 705 C680 680 740 640 770 580 C790 530 790 480 790 440 Z" fill="#1579b0"/>
+      <path d="M130 648 C170 690 200 712 260 728 C330 745 400 748 455 744 C430 720 420 700 430 660 C380 660 260 660 130 648 Z" fill="#a6dcf2"/>
+      <path d="M190 680 L225 720 M245 670 L285 732 M300 662 L340 740 M355 660 L390 745" stroke="#ffffff" stroke-width="10" stroke-linecap="round" opacity="0.7" fill="none"/>
+      <path d="M600 700 C580 720 560 730 545 738 C575 760 615 770 640 765 C645 740 640 715 630 700 Z" fill="#1579b0"/>
+      <path d="M135 405 C150 378 190 366 240 364" stroke="#ffffff" stroke-width="12" stroke-linecap="round" opacity="0.55" fill="none"/>
+      <circle cx="358" cy="620" r="14" fill="#123847"/>
+      <path d="M140 650 C260 662 360 662 420 658 C436 650 440 630 440 618" stroke="#163a4a" stroke-width="20" stroke-linecap="round" fill="none"/>
+    </g>
+  </svg>
+  <div>
+    <h1>Valkompassen</h1>
+    <p>Simulera dina privatekonomiska val</p>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="top">
+    <section class="card" aria-label="Tillgångar">
+      <h2>Tillgångar idag</h2>
+      <p class="hint">Startvärden per 1 januari 2027 och förväntad årlig avkastning. Hur sparandet fördelas anges per år i tabellen längst ner.</p>
+      <div class="asset-grid">
+        <span class="head">Namn</span><span class="head">Värde (kr)</span><span class="head">Avk. % per år</span><span class="head">Std.avv. % per år</span><span class="head">Skatteform</span><span class="head">Anskaffningsvärde (kr)</span><span></span>
+      </div>
+      <div class="asset-grid" id="assets" style="margin-top:8px"></div>
+      <div class="info" id="basis-warn" hidden style="margin-top:8px;color:var(--danger)"></div>
+      <button id="add" class="add">+ Lägg till tillgång</button>
+    </section>
+
+    <section class="card" aria-label="Antaganden">
+      <h2>Antaganden</h2>
+      <p class="hint">Inflationen används för att räkna ut värdet i 2026 års penningvärde.</p>
+      <div class="grid2">
+        <label>Inflation (% per år)
+          <input id="inflation" type="number" min="0" max="20" step="0.1">
+        </label>
+        <label>Antal år att simulera
+          <input id="horizon" type="number" min="1" max="100" step="1">
+        </label>
+      </div>
+      <div class="grid2">
+        <label>ISK: statslåneränta 30 nov (%)
+          <input id="iskRate" type="number" min="0" step="0.01">
+        </label>
+        <label>ISK: skattefri grundnivå (kr)
+          <input id="iskBase" type="text" inputmode="decimal">
+        </label>
+      </div>
+      <p class="hint" style="margin:0 0 10px">ISK-skatten dras en gång per år, i slutet av året. AF-skatten dras när en tillgång säljs. Ränteskatten dras i slutet av året.</p>
+      <div class="info" id="horizon-info"></div>
+    </section>
+  </div>
+
+  <div class="cards" id="stats"></div>
+
+
+  <section class="card" aria-label="Årsvisa värden">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px">
+      <h2 style="margin:0">Årsvisa värden</h2>
+      <button id="copy-table">Kopiera tabell till Excel</button>
+    </div>
+    <p class="formula"><strong>Sparande = nettoinkomst − konsumtion.</strong> Fyll i den ena, så räknas den andra ut.</p>
+    <p class="hint">
+      Gröna kolumnerna visar hur månadssparandet fördelas i procent. Summakolumnen visar om andelarna blir 100. Ärvda värden syns i kursiv grå text. Engångsbelopp: positivt är insättning, negativt är uttag. Brutto är värdet före skatt på ej sålda vinster. Efter skatt är värdet om allt såldes idag, med ISK-skatten redan avdragen. Rader efter sparhorisonten döljs.
+    </p>
+    <div class="sheet-wrap">
+      <table class="sheet" id="sheet">
+        <thead id="thead"></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="sheet-note">Tips: Ett årtal i första kolumnen i en Excel-kopia kopplas automatiskt till rätt rad.</p>
+  </section>
+  <section class="card" aria-label="Förmögenhetens utveckling">
+    <h2>Förmögenhetens utveckling</h2>
+    <div class="chart-wrap">
+      <svg class="chart" id="chart" viewBox="0 0 1100 380" role="img" aria-label="Graf över förmögenhetens utveckling"></svg>
+      <div class="chart-tip" id="chart-tip" hidden></div>
+    </div>
+    <div class="chips" id="layer-legend"></div>
+    <div class="chips" id="asset-legend"></div>
+    <div class="chart-bottom">
+      <div class="insight" id="insight"></div>
+    </div>
+  </section>
+  <section class="card" aria-label="Utfallsfördelning">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:8px">
+      <h2 style="margin:0">Utfallsfördelning</h2>
+      <label style="margin:0;display:flex;align-items:center;gap:8px">År
+        <select id="dist-year"></select>
+      </label>
+    </div>
+    <p class="hint">Fördelningen av förmögenheten efter skatt i de simulerade banorna för valt år.</p>
+    <svg id="hist" viewBox="0 0 720 260" style="width:100%;height:auto;display:block" role="img" aria-label="Histogram över utfall"></svg>
+    <div id="dist-stats" class="insight" style="margin-top:12px"></div>
+  </section>
+</main>
+
+<footer>
+  Valkompassen är ett planeringsverktyg och ingen finansiell rådgivning. Avkastningen och inflationen är antaganden, inte löften.
+  Skatt, avgifter och lån ingår inte i den här versionen. Inga uppgifter sparas.
+</footer>
+
+<script>
+  const START = new Date().getFullYear() + 1; // simuleringen startar nästa år
+  const MAX = 100;
+  const COLS = ["inc", "kons", "sav", "one", "comment"];
+  let chartData = null;
+  const ASSET_COLORS = ["#7c5cbf", "#d1603d", "#2c9fd6", "#8bc34a", "#e0557f", "#9e9e9e"];
+  const ALLOC_OFFSET = 5;
+
+  const state = {
+    inflation: 2,
+    horizon: 30,
+    iskRate: 2.88,
+    iskBase: 300000,
+    hiddenAsset: {},
+    layers: { assets: false, tax: false, real: true, fan: true },
+    nextId: 4,
+    assets: [
+      { id: 1, name: "Transaktionskonto", value: 0, ret: 0, tax: "Skattefritt", basis: "" },
+      { id: 2, name: "Fonder", value: 0, ret: 6 },
+      { id: 3, name: "Räntebärande sparkonto", value: 0, ret: 2, tax: "Ränteskatt 30 %", basis: "" }
+    ],
+    rows: Array.from({ length: MAX }, () => ({ inc: "0", kons: "", sav: "0", one: "0", alloc: {}, touched: false }))
+  };
+
+  const $ = s => document.querySelector(s);
+  const num = v => (Number.isFinite(+v) ? +v : 0);
+  const fmt = n => Math.round(n).toLocaleString("sv-SE") + " kr";
+  const plain = n => Math.round(n).toLocaleString("sv-SE");
+  const pct = n => (Math.round(n * 10) / 10).toLocaleString("sv-SE", { maximumFractionDigits: 1 });
+  const raw = n => String(Math.round(n * 100) / 100);
+  const short = n => Math.abs(n) >= 1e6
+    ? (n / 1e6).toLocaleString("sv-SE", { maximumFractionDigits: 1 }) + " Mkr"
+    : Math.round(n / 1e3).toLocaleString("sv-SE") + " tkr";
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+  function parseNum(s) {
+    if (s === null || s === undefined) return null;
+    const t = String(s).replace(/[\s ]/g, "").replace("−", "-").replace(",", ".");
+    if (t === "") return null;
+    // k = tusental, m = miljoner (t.ex. 50k = 50 000, 2m = 2 000 000)
+    const suffix = /[kKmM]$/.test(t) ? t.slice(-1).toLowerCase() : "";
+    const core = suffix ? t.slice(0, -1) : t;
+    if (core === "") return null;
+    const n = Number(core) * (suffix === "k" ? 1000 : suffix === "m" ? 1000000 : 1);
+    return Number.isFinite(n) ? n : null;
+  }
+
+  // Visning: tusental med mellanslag och decimalkomma, t.ex. 50 000 eller 1,5
+  function display(text) {
+    if (text === undefined || text === null || String(text).trim() === "") return "";
+    const n = parseNum(text);
+    if (n === null) return String(text);
+    return n.toLocaleString("sv-SE", { maximumFractionDigits: 2 });
+  }
+
+  function horizonYears() {
+    return Math.min(MAX, Math.max(1, Math.round(num(state.horizon)) || 1));
+  }
+
+  // Otouched rad ärver inkomst, sparande och fördelning från föregående år. Engångsbelopp är 0.
+  // Första året utan egen fördelning delas sparandet lika mellan tillgångarna.
+  function resolve() {
+    const A = state.assets;
+    let inc = 0, sav = 0;
+    const prevAlloc = A.map(() => 100 / Math.max(1, A.length));
+    const out = { inc: [], kons: [], sav: [], one: [], alloc: [], allocSum: [], w: [] };
+    for (let y = 0; y < MAX; y++) {
+      const r = state.rows[y];
+      let one = 0;
+      if (r.touched) {
+        const i = parseNum(r.inc);
+        if (i !== null) inc = i;
+        const s = parseNum(r.sav);
+        const k = parseNum(r.kons);
+        if (s !== null) sav = s;
+        else if (k !== null) sav = inc - k;
+        one = parseNum(r.one) ?? 0;
+        A.forEach((a, j) => {
+          const p = parseNum(r.alloc[a.id]);
+          if (p !== null) prevAlloc[j] = Math.max(0, p);
+        });
+      }
+      out.inc.push(inc);
+      out.sav.push(sav);
+      out.kons.push(inc - sav);
+      out.one.push(one);
+
+      const eff = prevAlloc.slice();
+      const sum = eff.reduce((s, v) => s + v, 0);
+      out.alloc.push(eff);
+      out.allocSum.push(sum);
+      out.w.push(sum > 0 ? eff.map(v => v / sum) : A.map(() => 1 / Math.max(1, A.length)));
+    }
+    return out;
+  }
+
+  function materialize(y) {
+    const r = state.rows[y];
+    if (r.touched) return;
+    const R = resolve();
+    r.inc = raw(R.inc[y]);
+    r.sav = raw(R.sav[y]);
+    r.kons = "";
+    r.touched = true;
+  }
+
+  // Simulering med skatt.
+  // ISK: schablonskatt dras en gång per år på kapitalunderlaget över den skattefria grundnivån.
+  // Realisationsskatt (30 %): dras när tillgången säljs, på vinsten (försäljningsbelopp minus anskaffningsvärde).
+  // Förluster och vinster kvittas inom samma år. Skatt betalas från försäljningsbeloppet.
+  // Efter skatt = värdet om alla realisationstillgångar såldes idag (latent skatt dragen).
+  // Monte Carlo: slumpade årsavkastningar per tillgång, med förväntad avkastning (ret) och standardavvikelse (sigma).
+  const MC_RUNS = 2000;
+
+  // Seedad slumpgenerator (mulberry32), så att resultatet blir reproducerbart.
+  function mulberry32(seed) {
+    return function () {
+      seed |= 0;
+      seed = (seed + 0x6D2B79F5) | 0;
+      let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  // Percentiler för slutförmögenheten (efter skatt) per år över alla simuleringar.
+  function monteCarloFan() {
+    const H = horizonYears();
+    const rnd = mulberry32(20261221);
+    const gauss = () => {
+      let u = 0;
+      while (u === 0) u = rnd();
+      const v = rnd();
+      return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+    };
+    const paths = [];
+    for (let s = 0; s < MC_RUNS; s++) {
+      const draws = Array.from({ length: H }, () => state.assets.map(a => num(a.ret) + num(a.sigma) * gauss()));
+      paths.push(simulate(0, draws).nominal);
+    }
+    const quant = (arr, p) => {
+      const sorted = [...arr].sort((a, b) => a - b);
+      return sorted[Math.min(sorted.length - 1, Math.floor(p * (sorted.length - 1)))];
+    };
+    const out = { p10: [], p25: [], p50: [], p75: [], p90: [] };
+    for (let t = 0; t <= H; t++) {
+      const col = paths.map(path => path[t]);
+      out.p10.push(quant(col, 0.1));
+      out.p25.push(quant(col, 0.25));
+      out.p50.push(quant(col, 0.5));
+      out.p75.push(quant(col, 0.75));
+      out.p90.push(quant(col, 0.9));
+    }
+    out.paths = paths;
+    return out;
+  }
+
+  function simulate(extra = 0, draws = null) {
+    const H = horizonYears();
+    const R = resolve();
+    const inf = num(state.inflation) / 100;
+    const base = Math.max(0, num(state.iskBase));
+    const iskRate = Math.max(num(state.iskRate) + 1, 1.25) / 100;
+    const assets = state.assets.map(a => {
+      const v = Math.max(0, num(a.value));
+      const bIn = parseNum(a.basis);
+      return { v, basis: bIn !== null && a.tax === "AF-konto" ? Math.max(0, bIn) : v, g: Math.pow(1 + num(a.ret) / 100, 1 / 12), tax: a.tax ?? "ISK" };
+    });
+    const total = () => assets.reduce((s, a) => s + a.v, 0);
+    const isReal = a => a.tax === "AF-konto";
+    let paid = 0;
+    let ytd = 0;
+
+    const sell = (a, amount) => {
+      const sold = Math.min(amount, a.v);
+      if (sold <= 0) return;
+      const costSold = a.basis * (sold / a.v);
+      a.v -= sold;
+      a.flow = (a.flow || 0) - sold;
+      a.basis -= costSold;
+      if (isReal(a)) {
+        const before = Math.max(0, ytd);
+        ytd += sold - costSold;
+        paid += Math.max(0, 0.3 * (Math.max(0, ytd) - before));
+      }
+    };
+
+    const apply = (amt, y) => {
+      if (!assets.length || amt === 0) return;
+      if (amt > 0) {
+        assets.forEach((a, k) => { const d = amt * R.w[y][k]; a.v += d; a.basis += d; a.flow = (a.flow || 0) + d; });
+      } else {
+        const t = total();
+        assets.forEach(a => {
+          const share = t > 0 ? a.v / t : 1 / assets.length;
+          sell(a, -amt * share);
+        });
+      }
+    };
+
+    // ISK-kapitalunderlag = (värde 1 jan + 1 apr + 1 jul + 1 okt + årets insättningar) / 4.
+    // Schablonskatten dras en gång per år, i slutet av året.
+    const iskVal = () => assets.reduce((s, a) => s + (a.tax === "ISK" ? a.v : 0), 0);
+    const iskWeight = y => assets.reduce((s, a, k) => s + (a.tax === "ISK" ? R.w[y][k] : 0), 0);
+
+    const latent = () => assets.reduce((s, a) => s + (isReal(a) ? 0.3 * Math.max(0, a.v - a.basis) : 0), 0);
+    const afterTax = () => total() - latent();
+
+    const nominal = [afterTax()];
+    const grossSeries = [total()];
+    const assetSeries = assets.map(a => [a.v]);
+    const paidSeries = [paid];
+    const real = [afterTax()];
+    for (let y = 0; y < H; y++) {
+      ytd = 0;
+      assets.forEach(a => { a.flow = 0; a.start = a.v; });
+      const wI = iskWeight(y);
+      let quarters = iskVal();
+      let deposits = 0;
+      if (R.one[y] > 0) deposits += R.one[y] * wI;
+      apply(R.one[y], y);
+      for (let m = 0; m < 12; m++) {
+        if (m === 3 || m === 6 || m === 9) quarters += iskVal();
+        assets.forEach((a, k) => { a.v *= draws ? Math.pow(1 + draws[y][k] / 100, 1 / 12) : a.g; });
+        const monthly = R.sav[y] + extra;
+        if (monthly > 0) deposits += monthly * wI;
+        apply(monthly, y);
+      }
+      // Ränteskatt: 30 % av räntan som tillgången gav under året (slutvärde minus startvärde minus netto in- och uttag)
+      assets.forEach(a => {
+        if (a.tax !== "Ränteskatt 30 %") return;
+        const tax = 0.3 * Math.max(0, a.v - a.start - a.flow);
+        if (tax > 0 && a.v > 0) {
+          paid += tax;
+          a.v = Math.max(0, a.v - tax);
+        }
+      });
+      const underlag = (quarters + deposits) / 4;
+      const tax = 0.3 * iskRate * Math.max(0, underlag - base);
+      const cap = iskVal();
+      if (tax > 0 && cap > 0) {
+        paid += tax;
+        assets.forEach(a => { if (a.tax === "ISK") a.v = Math.max(0, a.v - tax * a.v / cap); });
+      }
+      nominal.push(afterTax());
+      grossSeries.push(total());
+      assets.forEach((a, k) => assetSeries[k].push(a.v));
+      paidSeries.push(paid);
+      real.push(afterTax() / Math.pow(1 + inf, y + 1));
+    }
+    return { nominal, real, R, H, gross: total(), latent: latent(), paid, grossSeries, assetSeries, paidSeries };
+  }
+
+  function drawChart(nominal, real, H, assetSeries, gross, paid, fan) {
+    const shown = (assetSeries || []).filter((s, k) => state.assets[k] && !state.hiddenAsset[state.assets[k].id]);
+    const all = [...nominal, ...(state.layers.real ? real : []), ...(state.layers.assets ? shown.flat() : []), ...(state.layers.tax ? [...(gross || []), ...(paid || [])] : []), ...(state.layers.fan && fan ? [...fan.p10, ...fan.p90] : [])];
+    const W = 1100, Hh = 380, pl = 95, pr = 24, pt = 20, pb = 40;
+    const maxY = Math.max(...all, 1) * 1.08;
+    const minY = Math.min(0, ...all);
+    const x = i => pl + (i / H) * (W - pl - pr);
+    const y = v => pt + (1 - (v - minY) / (maxY - minY)) * (Hh - pt - pb);
+    const pts = arr => arr.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" L ");
+
+    let svg = "";
+    for (let k = 0; k <= 4; k++) {
+      const v = minY + (maxY - minY) * k / 4;
+      svg += `<line class="grid" x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}"/>`;
+      svg += `<text class="axis-label" x="${pl - 10}" y="${y(v) + 5}" text-anchor="end">${short(v)}</text>`;
+    }
+    const step = Math.max(1, Math.ceil(H / 8));
+    for (let i = 1; i <= H; i += step) {
+      const label = String(START + i - 1);
+      svg += `<text class="axis-label" x="${x(i)}" y="${Hh - 12}" text-anchor="middle">${label}</text>`;
+    }
+    const lastLabel = 1 + Math.floor((H - 1) / step) * step;
+    if (H !== lastLabel && H - lastLabel >= step / 2) {
+      svg += `<text class="axis-label" x="${x(H)}" y="${Hh - 12}" text-anchor="end">${START + H - 1}</text>`;
+    }
+    const nomPath = "M " + pts(nominal);
+    if (fan && state.layers.fan) {
+      const band = (lo, hi) => "M " + pts(hi) + " L " +
+        lo.map((v, i) => [x(i), y(v)]).reverse().map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(" L ") + " Z";
+      svg += `<path class="fan-outer" d="${band(fan.p10, fan.p90)}"/>`;
+      svg += `<path class="fan-inner" d="${band(fan.p25, fan.p75)}"/>`;
+      svg += `<path class="fan-median" d="M ${pts(fan.p50)}"/>`;
+    }
+    svg += `<path class="nom" d="${nomPath}"/>`;
+    if (gross && paid && state.layers.tax) {
+      const back = nominal.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).reverse().join(" L ");
+      svg += `<path class="taxband" d="M ${pts(gross)} L ${back} Z"/>`;
+      svg += `<path d="M ${pts(gross)}" fill="none" stroke="var(--muted)" stroke-width="2" stroke-dasharray="6 4"/>`;
+      svg += `<path d="M ${pts(paid)}" fill="none" stroke="#e0584c" stroke-width="2"/>`;
+    }
+    if (state.layers.real) svg += `<path class="real" d="M ${pts(real)}"/>`;
+    (assetSeries || []).forEach((s, k) => {
+      const a = state.assets[k];
+      if (!a || state.hiddenAsset[a.id] || !state.layers.assets) return;
+      svg += `<path d="M ${pts(s)}" fill="none" stroke="${ASSET_COLORS[k % ASSET_COLORS.length]}" stroke-width="1.5" stroke-dasharray="2 4"/>`;
+    });
+    svg += `<g id="hover"></g>`;
+    chartData = { W, Hh, pl, pr, H, x, y, nominal, real, gross, paid, assetSeries };
+    $("#chart").innerHTML = svg;
+  }
+
+  function renderAssets() {
+    $("#assets").innerHTML = state.assets.map((a, i) => `
+      <input data-f="name" data-i="${i}" value="${esc(a.name)}" aria-label="Namn på tillgång">
+      <input data-f="value" data-i="${i}" type="text" inputmode="decimal" value="${display(a.value)}" placeholder="t.ex. 50k" aria-label="Värde i kr">
+      <input data-f="ret" data-i="${i}" type="number" step="0.1" value="${a.ret}" aria-label="Avkastning per år i procent">
+      <input data-f="sigma" data-i="${i}" type="number" min="0" step="0.5" value="${a.sigma ?? 0}" aria-label="Standardavvikelse per år i procent">
+      <select data-f="tax" data-i="${i}" aria-label="Skatteform">${["ISK", "AF-konto", "Ränteskatt 30 %", "Skattefritt"].map(o => `<option${(a.tax ?? "ISK") === o ? " selected" : ""}>${o}</option>`).join("")}</select>
+      ${`<input data-f="basis" data-i="${i}" type="text" inputmode="decimal" value="${a.tax === "AF-konto" ? display(a.basis) : ""}" ${a.tax === "AF-konto" ? "" : "disabled class=\"na\""} aria-label="Anskaffningsvärde i kr">`}
+      <button class="icon" data-rm="${i}" title="Ta bort" ${state.assets.length <= 1 ? "disabled" : ""}>✕</button>
+    `).join("");
+  }
+
+  let cache = [];
+  function renderTable() {
+    const A = state.assets;
+    const n = Math.max(1, A.length);
+    $("#thead").innerHTML = `
+      <tr>
+        <th rowspan="2">År</th>
+        <th rowspan="2">Nettoinkomst per månad (kr)</th>
+        <th rowspan="2">Konsumtion per månad (kr)</th>
+        <th rowspan="2">Nettosparande per månad (kr)</th>
+        <th rowspan="2">Engångskassaflöde (kr)</th>
+        <th rowspan="2" class="comment-h">Kommentar</th>
+        <th class="grp" colspan="${n + 1}">Andel av månadssparandet till varje tillgång (%)</th>
+        <th rowspan="2" class="sep">Brutto, före skatt (kr)</th>
+        <th rowspan="2">Efter skatt, om allt säljs (kr)</th>
+      </tr>
+      <tr>
+        ${A.map((a, k) => `<th class="alloc-h" data-hk="${k}">${esc(a.name)}</th>`).join("")}
+        <th class="alloc-h">Summa (ska vara 100)<br><button class="small" id="norm-all" title="Räkna om alla rader till 100">Justera alla rader</button></th>
+      </tr>`;
+
+    const thead = $("#thead");
+    const h0 = thead.rows[0].offsetHeight;
+    Array.from(thead.rows[1].cells).forEach(th => { th.style.top = h0 + "px"; });
+
+    $("#rows").innerHTML = Array.from({ length: horizonYears() }, (_, y) => {
+      const r = state.rows[y];
+      const cells = COLS.map((f, c) => f === "comment"
+        ? `<td class="comment"><input type="text" data-r="${y}" data-c="${c}" autocomplete="off" value="${esc(r[f] ?? "")}"></td>`
+        : `<td><input data-r="${y}" data-c="${c}" inputmode="decimal" autocomplete="off" value="${esc(r[f])}"></td>`).join("");
+      const alloc = A.map((a, k) => `<td class="alloc"><input data-r="${y}" data-c="${ALLOC_OFFSET + k}" inputmode="decimal" autocomplete="off" value="${esc(r.alloc[a.id] ?? "")}"></td>`).join("");
+      return `<tr>
+        <td class="year">${START + y}</td>
+        ${cells}${alloc}
+        <td class="calc alloc-sum" data-sum="${y}"><span></span> <button class="small" data-norm="${y}" title="Räkna om andelarna till 100">Justera</button></td>
+        <td class="calc sep" data-g="${y}">–</td>
+        <td class="calc strong" data-n="${y}">–</td>
+      </tr>`;
+    }).join("");
+
+    cache = Array.from({ length: horizonYears() }, (_, y) => {
+      const tr = $("#rows").rows[y];
+      const inputs = {};
+      tr.querySelectorAll("input[data-c]").forEach(el => { inputs[+el.dataset.c] = el; });
+      return {
+        tr, inputs,
+        sum: tr.querySelector("[data-sum]"),
+        g: tr.querySelector("[data-g]"),
+        n: tr.querySelector("[data-n]")
+      };
+    });
+  }
+
+  function update() {
+    const { nominal, real, R, H, gross, latent, paid, grossSeries, assetSeries, paidSeries } = simulate();
+    const extra = simulate(1000).nominal[H] - nominal[H];
+    const A = state.assets;
+    const endN = nominal[H];
+    const endR = real[H];
+    const initial = A.reduce((s, a) => s + num(a.value), 0);
+    let totSav = 0, totInc = 0, totOne = 0;
+    for (let y = 0; y < H; y++) {
+      totSav += R.sav[y] * 12;
+      totInc += R.inc[y] * 12;
+      totOne += R.one[y];
+    }
+    const contributed = initial + totSav + totOne;
+    const gain = endN - contributed;
+    const savingsRate = totInc > 0 ? (totSav / totInc) * 100 : 0;
+    const lastYear = START + H - 1;
+
+    $("#stats").innerHTML = `
+      <div class="card stat highlight"><div class="label">Förmögenhet ${lastYear} efter skatt</div><div class="value">${fmt(endN)}</div></div>
+      <div class="card stat"><div class="label">Brutto (före AF-skatt)</div><div class="value">${fmt(gross)}</div></div>
+      <div class="card stat"><div class="label">Betald skatt hittills</div><div class="value">${fmt(paid)}</div></div>
+      <div class="card stat"><div class="label">Skatt om allt säljs</div><div class="value">${fmt(latent)}</div></div>
+      <div class="card stat"><div class="label">I 2026 års penningvärde</div><div class="value">${fmt(endR)}</div></div>
+      <div class="card stat"><div class="label">Netto insatt</div><div class="value">${fmt(contributed)}</div></div>
+      <div class="card stat"><div class="label">Avkastning</div><div class="value ${gain < 0 ? "neg-text" : ""}">${fmt(gain)}</div></div>
+      <div class="card stat"><div class="label">Genomsnittlig sparkvot</div><div class="value">${savingsRate.toLocaleString("sv-SE", { maximumFractionDigits: 1 })} %</div></div>`;
+
+    const hidden = state.rows.slice(H).filter(r => r.touched).length;
+    $("#horizon-info").textContent = `Simuleras ${H} år, till och med ${lastYear}.` +
+      (hidden ? ` ${hidden} rad(er) med indata efter sparhorisonten är dolda men sparade.` : "");
+
+    for (let y = 0; y < H; y++) {
+      const c = cache[y];
+      const r = state.rows[y];
+
+      const disp = r.touched
+        ? { inc: r.inc, kons: r.kons, sav: r.sav, one: r.one }
+        : { inc: raw(R.inc[y]), kons: raw(R.kons[y]), sav: raw(R.sav[y]), one: r.one };
+      const holders = { inc: R.inc[y], kons: R.kons[y], sav: R.sav[y], one: 0 };
+      COLS.slice(0, 4).forEach((f, j) => {
+        const el = c.inputs[j];
+        if (el === document.activeElement) return;
+        if (el !== document.activeElement && el.value !== display(disp[f])) el.value = display(disp[f]);
+        el.placeholder = plain(holders[f]);
+        el.classList.toggle("inherited", !r.touched && f !== "one");
+        el.classList.toggle("neg", f === "kons" && R.kons[y] < 0);
+      });
+      A.forEach((a, k) => {
+        const el = c.inputs[ALLOC_OFFSET + k];
+        if (!el) return;
+        const val = r.touched ? (r.alloc[a.id] ?? "") : raw(R.alloc[y][k]);
+        if (el !== document.activeElement && el.value !== display(val)) el.value = display(val);
+        el.classList.toggle("inherited", !r.touched);
+        el.placeholder = pct(R.alloc[y][k]);
+      });
+
+      if (y < H) {
+        const sumVal = R.allocSum[y];
+        const off = Math.abs(sumVal - 100) > 0.01;
+        const diff = Math.round((100 - sumVal) * 100) / 100;
+        const balanced = Math.abs(diff) < 0.01;
+        c.sum.querySelector("span").textContent = balanced ? "100 ✓" : diff > 0 ? `Återstår ${pct(diff)}` : `${pct(-diff)} för mycket`;
+        c.sum.querySelector("button").hidden = balanced;
+        c.sum.className = "calc alloc-sum" + (off ? " neg" : "");
+        c.g.textContent = plain(grossSeries[y + 1]);
+        c.g.className = "calc sep" + (grossSeries[y + 1] < 0 ? " neg" : "");
+        c.n.textContent = plain(nominal[y + 1]);
+        c.n.className = "calc strong" + (nominal[y + 1] < 0 ? " neg" : "");
+      } else {
+        c.sum.textContent = "–";
+        c.sum.className = "calc alloc-sum";
+        c.n.textContent = "–";
+        c.n.className = "calc strong sep";
+        c.s.textContent = "–";
+        c.s.className = "calc";
+      }
+    }
+
+    const basisMsgs = A.filter(a => a.tax === "AF-konto" && parseNum(a.basis) !== null && parseNum(a.basis) > num(a.value))
+      .map(a => `${a.name}: anskaffningsvärdet är högre än värdet.`);
+    const bw = $("#basis-warn");
+    bw.hidden = basisMsgs.length === 0;
+    bw.textContent = basisMsgs.join(" ");
+    const allBalanced = R.allocSum.slice(0, H).every(s => Math.abs(s - 100) < 0.01);
+    const normAll = $("#norm-all");
+    if (normAll) normAll.hidden = allBalanced;
+
+    // Varning bara när en positiv förmögenhet tar slut (inte när alla värden är noll)
+    const zeroIdx = nominal[0] > 0 ? nominal.findIndex((v, i) => i > 0 && v <= 0.5) : -1;
+    const warn = zeroIdx > 0;
+    $("#insight").className = "insight" + (warn ? " warn" : "");
+    $("#insight").innerHTML = (warn
+      ? `Förmögenheten tar slut i ungefär <strong>${START + zeroIdx - 1}</strong> enligt det inmatade sparandet och uttagen.<br>`
+      : "") + `Att spara <strong>1 000 kr mer per månad</strong> under hela perioden ger ungefär <strong>${fmt(extra)}</strong> extra till ${lastYear}.`;
+
+    const mc = state.assets.some(a => num(a.sigma) > 0) ? monteCarloFan() : null;
+    drawChart(nominal, real, H, assetSeries, grossSeries, paidSeries, state.layers.fan ? mc : null);
+    const contribAt = [initial];
+    for (let y = 0; y < H; y++) contribAt.push(contribAt[y] + R.sav[y] * 12 + R.one[y]);
+    renderDistribution(H, mc, contribAt);
+    $("#asset-legend").style.display = state.layers.assets ? "" : "none";
+    const layerTips = {
+      real: "Reellt värde: värdet justerat för inflationen, uttryckt i 2026 års penningvärde.",
+      fan: "Osäkerhet: spridningen i 2 000 slumpade simuleringar. Ljust band = 10–90 %, mörkare band = 25–75 %. Den streckade linjen i mitten är medianen: hälften av simuleringarna ligger över den och hälften under.",
+      tax: "Skatt: brutto (före realisationsskatt), skillnaden mot efter skatt samt den skatt som betalats hittills.",
+      assets: "Tillgångar: varje tillgångs värde före realisationsskatt. Kan döljas per tillgång under grafen."
+    };
+    const layerDefs = [
+      ["real", "Reellt värde (2026 års kr)", "var(--gold)"],
+      ["fan", "Osäkerhet: 10–90 %, 25–75 % och median (streck)", "rgba(63,193,179,0.5)"],
+      ["tax", "Skatt: brutto och betald", "#e0584c"],
+      ["assets", "Tillgångar", "var(--muted)"]
+    ];
+    $("#layer-legend").innerHTML = layerDefs.map(([k, label, c]) =>
+      `<button class="chip${state.layers[k] ? "" : " off"}" data-layer="${k}" title="${layerTips[k]}"><span class="sw" style="background:${c}"></span>${label}</button>`
+    ).join("");
+    $("#asset-legend").innerHTML = state.assets.map((a, k) =>
+      `<button class="chip${state.hiddenAsset[a.id] ? " off" : ""}" data-toggle="${a.id}"><span class="sw" style="background:${ASSET_COLORS[k % ASSET_COLORS.length]}"></span>${esc(a.name)}</button>`
+    ).join("");
+  }
+
+  // Kopierar hela tabellen som tabbavgränsad text, som Excel tolkar som kolumner.
+  // Värdena är de faktiska (ärvda och beräknade) värdena, med komma som decimaltecken.
+  function tableAsTSV() {
+    const A = state.assets;
+    const { nominal, R, H } = simulate();
+    const num = n => (Math.round(n * 100) / 100).toString().replace(".", ",");
+    const clean = s => String(s).replace(/[\t\r\n]/g, " ");
+    const header = [
+      "År", "Nettoinkomst per månad (kr)", "Konsumtion per månad (kr)", "Nettosparande per månad (kr)",
+      "Engångskassaflöde (kr)", "Kommentar", ...A.map(a => a.name + " (%)"),
+      "Summa (ska vara 100)", "Brutto, före skatt (kr)", "Efter skatt, om allt säljs (kr)"
+    ];
+    const lines = [header.join("\t")];
+    for (let y = 0; y < H; y++) {
+      const inSim = y < H;
+      const row = [START + y, num(R.inc[y]), num(R.kons[y]), num(R.sav[y]), num(R.one[y]), clean(state.rows[y].comment ?? "")];
+      A.forEach((_, k) => row.push(num(R.alloc[y][k])));
+      row.push(
+        inSim ? num(R.allocSum[y]) : "",
+        inSim ? num(grossSeries[y + 1]) : "",
+        inSim ? num(nominal[y + 1]) : ""
+      );
+      lines.push(row.join("\t"));
+    }
+    return lines.join("\n");
+  }
+
+  async function copyTable() {
+    const btn = $("#copy-table");
+    const text = tableAsTSV();
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch (_) {
+      // Fallback för miljöer där clipboard-API:t är blockerat
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
+      ta.remove();
+    }
+    btn.textContent = ok ? "Kopierad, klistra in i Excel" : "Kunde inte kopiera";
+    setTimeout(() => { btn.textContent = "Kopiera tabell till Excel"; }, 2000);
+  }
+
+  // Räknar om en rads andelar proportionellt så att de summerar till 100.
+  // Avrundningsrest läggs på den största tillgången så att summan blir exakt 100.
+  function normalizeRow(y) {
+    const A = state.assets;
+    if (!A.length) return;
+    materialize(y);
+    const eff = resolve().alloc[y];
+    const sum = eff.reduce((s, v) => s + v, 0);
+    const vals = sum > 0 ? eff.map(v => (v / sum) * 100) : A.map(() => 100 / A.length);
+    const rounded = vals.map(v => Math.round(v * 100) / 100);
+    const diff = Math.round((100 - rounded.reduce((s, v) => s + v, 0)) * 100) / 100;
+    let imax = 0;
+    rounded.forEach((v, i) => { if (v > rounded[imax]) imax = i; });
+    rounded[imax] = Math.round((rounded[imax] + diff) * 100) / 100;
+    A.forEach((a, k) => { state.rows[y].alloc[a.id] = raw(rounded[k]); });
+  }
+
+  function renderDistribution(H, mc, contrib) {
+    const sel = $("#dist-year");
+    if (sel.options.length !== H) {
+      sel.innerHTML = Array.from({ length: H }, (_, i) => `<option value="${i + 1}">${START + i}</option>`).join("");
+    }
+    if (!state.distYear || state.distYear > H) state.distYear = H;
+    sel.value = String(state.distYear);
+    const t = state.distYear;
+    const svg = $("#hist");
+    const box = $("#dist-stats");
+    if (!mc) {
+      svg.innerHTML = "";
+      box.textContent = "Lägg till en standardavvikelse (σ) för någon tillgång för att se utfallsfördelningen.";
+      return;
+    }
+    const vals = mc.paths.map(p => p[t]).sort((a, b) => a - b);
+    const n = vals.length;
+    const q = p => vals[Math.min(n - 1, Math.floor(p * (n - 1)))];
+    const mean = vals.reduce((s, v) => s + v, 0) / n;
+    const lo = q(0.005), hi = q(0.995);
+    const below = vals.filter(v => v < contrib[t]).length / n * 100;
+
+    const W = 720, Hh = 260, pl = 50, pr = 10, pt = 24, pb = 30, B = 30;
+    const width = (hi - lo) / B || 1;
+    const bins = Array(B).fill(0);
+    vals.forEach(v => { bins[Math.max(0, Math.min(B - 1, Math.floor((v - lo) / width)))]++; });
+    const maxC = Math.max(...bins, 1);
+    const bw = (W - pl - pr) / B;
+    const xpos = v => pl + (v - lo) / ((hi - lo) || 1) * (W - pl - pr);
+    let s = "";
+    bins.forEach((c, i) => {
+      const h = c / maxC * (Hh - pt - pb);
+      s += `<rect x="${(pl + i * bw + 1).toFixed(1)}" y="${(Hh - pb - h).toFixed(1)}" width="${(bw - 2).toFixed(1)}" height="${h.toFixed(1)}" fill="var(--accent)" opacity="0.55"/>`;
+    });
+    s += `<line x1="${pl}" x2="${W - pr}" y1="${Hh - pb}" y2="${Hh - pb}" stroke="var(--line)"/>`;
+    [[q(0.1), "P10", "var(--muted)"], [q(0.5), "Median", "var(--accent)"], [q(0.9), "P90", "var(--muted)"], [contrib[t], "Netto insatt", "var(--gold)"]].forEach(([v, label, c]) => {
+      if (v < lo || v > hi) return;
+      s += `<line x1="${xpos(v).toFixed(1)}" x2="${xpos(v).toFixed(1)}" y1="${pt}" y2="${Hh - pb}" stroke="${c}" stroke-width="2" stroke-dasharray="5 4"/>`;
+      s += `<text x="${(xpos(v) + 5).toFixed(1)}" y="${label.startsWith("P") ? pt + 14 : pt - 8}" fill="${c}" font-size="12">${label}</text>`;
+    });
+    s += `<text x="${pl}" y="${Hh - 8}" fill="var(--muted)" font-size="12">${short(lo)}</text>`;
+    s += `<text x="${W - pr}" y="${Hh - 8}" fill="var(--muted)" font-size="12" text-anchor="end">${short(hi)}</text>`;
+    svg.innerHTML = s;
+
+    const pRows = [[0.05, "5 %"], [0.1, "10 %"], [0.25, "25 %"], [0.5, "50 % (median)"], [0.75, "75 %"], [0.9, "90 %"], [0.95, "95 %"]]
+      .map(([p, l]) => { const st = p === 0.5 ? "background:var(--accent-soft);font-weight:650" : ""; return `<tr style="${st}"><td style="padding:7px 16px 7px 10px;border-top:1px solid var(--line)">${l}</td><td style="text-align:right;font-variant-numeric:tabular-nums;padding:7px 16px;border-top:1px solid var(--line)"><strong>${fmt(q(p))}</strong></td><td style="text-align:right;font-variant-numeric:tabular-nums;padding:7px 10px;border-top:1px solid var(--line);color:var(--muted)">${fmt(q(p) / Math.pow(1 + num(state.inflation) / 100, t))}</td></tr>`; }).join("");
+    box.innerHTML = `
+      <p style="margin:0 0 8px"><strong>${START + t - 1}</strong>, ${n} simuleringar. Medelvärde ${fmt(mean)}.</p>
+      <table style="width:100%;border-collapse:collapse;font-size:0.95rem;margin-top:4px"><thead><tr><th style="text-align:left;padding:6px 16px 6px 10px;color:var(--muted);font-size:0.76rem;text-transform:uppercase;letter-spacing:0.05em;font-weight:600">Percentil</th><th style="text-align:right;color:var(--muted);font-weight:600;padding-bottom:4px">Efter skatt</th><th style="text-align:right;color:var(--muted);font-weight:600;padding-bottom:4px">I 2026 års kr</th></tr></thead><tbody>${pRows}</tbody></table>
+      <p style="margin:8px 0 0">Sannolikheten att förmögenheten är lägre än netto insatt (${fmt(contrib[t])}): <strong>${below.toLocaleString("sv-SE", { maximumFractionDigits: 1 })} %</strong>.</p>`;
+  }
+
+  function onChartMove(e) {
+    if (!chartData) return;
+    const svg = $("#chart");
+    const rect = svg.getBoundingClientRect();
+    const { W, Hh, pl, pr, H, x, y, nominal, real, gross, paid, assetSeries } = chartData;
+    const xv = (e.clientX - rect.left) / rect.width * W;
+    const i = Math.max(0, Math.min(H, Math.round((xv - pl) / (W - pl - pr) * H)));
+    const px = x(i);
+    const series = [
+      { c: "var(--accent)", label: "Efter skatt", v: nominal[i] },
+    ];
+    if (state.layers.real) series.splice(1, 0, { c: "var(--gold)", label: "Reellt värde (2026 års kr)", v: real[i] });
+    if (gross && state.layers.tax) series.push({ c: "var(--muted)", label: "Brutto", v: gross[i] });
+    if (paid && state.layers.tax) series.push({ c: "#e0584c", label: "Betald skatt, ackumulerad", v: paid[i] });
+    (assetSeries || []).forEach((s, k) => {
+      const a = state.assets[k];
+      if (!a || state.hiddenAsset[a.id] || !state.layers.assets) return;
+      series.push({ c: ASSET_COLORS[k % ASSET_COLORS.length], label: a.name + " (brutto)", v: s[i] });
+    });
+    svg.querySelector("#hover").innerHTML =
+      `<line x1="${px}" x2="${px}" y1="16" y2="${Hh - 40}" stroke="var(--muted)" stroke-width="1" stroke-dasharray="3 3"/>` +
+      series.map(s => `<circle cx="${px}" cy="${y(s.v)}" r="4.5" style="fill:${s.c};stroke:var(--surface);stroke-width:1.5"/>`).join("");
+    const year = i === 0 ? `Start (1 jan ${START})` : `Slutet av ${START + i - 1}`;
+    const rows = series.map(s => `<div class="tt-row"><span class="tt-sw" style="background:${s.c}"></span><span class="tt-l">${esc(s.label)}</span><span class="tt-v">${fmt(s.v)}</span></div>`).join("");
+    const tip = $("#chart-tip");
+    tip.innerHTML = `<div class="tt-head">${year}</div>${rows}`;
+    tip.hidden = false;
+    const left = px / W * rect.width;
+    tip.style.left = left + "px";
+    tip.style.transform = left > rect.width / 2 ? "translateX(calc(-100% - 14px))" : "translateX(14px)";
+  }
+
+  function onChartLeave() {
+    const svg = $("#chart");
+    const hover = svg.querySelector("#hover");
+    if (hover) hover.innerHTML = "";
+    $("#chart-tip").hidden = true;
+  }
+
+  document.addEventListener("paste", e => {
+    const t = e.target;
+    if (t.dataset.r === undefined) return;
+    const text = (e.clipboardData || window.clipboardData).getData("text");
+    if (!/[\t\n]/.test(text)) return;
+    e.preventDefault();
+
+    const A = state.assets;
+    const lines = text.replace(/\r/g, "").split("\n");
+    while (lines.length && lines[lines.length - 1].trim() === "") lines.pop();
+
+    let r = +t.dataset.r;
+    const c0 = +t.dataset.c;
+    const touched = new Map();
+    for (const line of lines) {
+      const cells = line.split("\t");
+      const yearFmt = cells.length >= 5 && /^\s*\d{4}\s*$/.test(cells[0]);
+      const vals = yearFmt ? cells.slice(1) : cells;
+
+      let row, c;
+      if (yearFmt) {
+        row = +cells[0].trim() - START;
+        c = 0;
+      } else {
+        row = r;
+        c = c0;
+      }
+      // Rubrikrad: icke-numeriska värden i andra kolumner än kommentaren
+      if (vals.some((v, j) => c + j !== 4 && v.trim() !== "" && parseNum(v) === null)) continue;
+      if (!yearFmt) r++;
+      if (row < 0 || row >= MAX) continue;
+      if (!touched.has(row)) {
+        materialize(row);
+        touched.set(row, new Set());
+      }
+      const set = touched.get(row);
+      vals.forEach((v, j) => {
+        const col = c + j;
+        const val = v.trim();
+        if (col < ALLOC_OFFSET) {
+          state.rows[row][COLS[col]] = val;
+          set.add(COLS[col]);
+        } else {
+          const a = A[col - ALLOC_OFFSET];
+          if (a) {
+            const nv = parseNum(val);
+            state.rows[row].alloc[a.id] = nv !== null && nv < 0 ? "0" : val;
+            set.add("alloc");
+          }
+        }
+      });
+    }
+    for (const [row, set] of touched) {
+      const rr = state.rows[row];
+      rr.touched = true;
+      if (set.has("kons") && set.has("sav")) rr.kons = "";
+      else if (set.has("kons")) rr.sav = "";
+      else if (set.has("sav")) rr.kons = "";
+    }
+    renderTable();
+    update();
+  });
+
+  document.addEventListener("focusout", e => {
+    const t = e.target;
+    if (!t.dataset) return;
+    if (t.dataset.f === "value" || t.dataset.f === "basis") {
+      t.value = display(t.value);
+    } else if (t.dataset.r !== undefined && t.dataset.c !== "4") {
+      t.value = display(t.value);
+      update();
+    }
+  });
+
+  document.addEventListener("focusin", e => {
+    const t = e.target;
+    if (t.tagName === "INPUT") setTimeout(() => t.select(), 0);
+  });
+
+  document.addEventListener("keydown", e => {
+    const t = e.target;
+    if (e.key !== "Enter" || !t.dataset) return;
+    const isTable = t.dataset.r !== undefined;
+    const isAssetNum = t.dataset.f === "value" || t.dataset.f === "basis";
+    if (!isTable && !isAssetNum) return;
+    e.preventDefault();
+    // Enter formaterar cellen direkt (50k blir 50 000) och uppdaterar beräkningarna
+    if (isAssetNum || (isTable && t.dataset.c !== "4")) {
+      t.value = display(t.value);
+      update();
+    }
+    if (isTable) {
+      const next = document.querySelector(`input[data-r="${Math.min(horizonYears() - 1, +t.dataset.r + 1)}"][data-c="${t.dataset.c}"]`);
+      if (next) next.focus();
+    }
+  });
+
+  document.addEventListener("input", e => {
+    const t = e.target;
+    if (t.dataset.r !== undefined) {
+      const r = +t.dataset.r;
+      const c = +t.dataset.c;
+      if (c === 4) {
+        state.rows[r].comment = t.value;
+        return;
+      }
+      materialize(r);
+      const row = state.rows[r];
+      row.touched = true;
+      if (c < ALLOC_OFFSET) {
+        const f = COLS[c];
+        row[f] = t.value;
+        if (t.value !== "") {
+          if (f === "kons") row.sav = "";
+          else if (f === "sav") row.kons = "";
+        }
+      } else {
+        const a = state.assets[c - ALLOC_OFFSET];
+        const n = parseNum(t.value);
+        if (n !== null && n < 0) t.value = "0";
+        if (a) row.alloc[a.id] = t.value;
+      }
+      update();
+    } else if (t.dataset.f) {
+      const i = +t.dataset.i;
+      const a = state.assets[i];
+      const f = t.dataset.f;
+      a[f] = f === "name" || f === "tax" || f === "basis" ? t.value : f === "value" ? (parseNum(t.value) ?? 0) : num(t.value);
+      if (f === "tax") renderAssets();
+      if (f === "name") {
+        document.querySelectorAll(`th[data-hk="${i}"]`).forEach(th => { th.textContent = t.value; });
+      }
+      update();
+    } else if (t.id === "iskRate") {
+      state.iskRate = num(t.value);
+      update();
+    } else if (t.id === "iskBase") {
+      state.iskBase = parseNum(t.value) ?? 0;
+      update();
+    } else if (t.id === "inflation") {
+      state.inflation = num(t.value);
+      update();
+    } else if (t.id === "horizon") {
+      state.horizon = Math.min(MAX, Math.max(1, Math.round(num(t.value)) || 1));
+      renderTable();
+      update();
+    }
+  });
+
+  document.addEventListener("click", e => {
+    const t = e.target;
+    if (t.id === "norm-all") {
+      for (let y = 0; y < horizonYears(); y++) normalizeRow(y);
+      renderTable();
+      update();
+      return;
+    }
+    if (t.dataset.norm !== undefined) {
+      normalizeRow(+t.dataset.norm);
+      update();
+      return;
+    }
+    if (t.id === "copy-table") { copyTable(); return; }
+    if (t.dataset.rm !== undefined && state.assets.length > 1) {
+      state.assets.splice(+t.dataset.rm, 1);
+      renderAssets();
+      renderTable();
+      update();
+    } else if (t.id === "add") {
+      state.assets.push({ id: state.nextId++, name: "Ny tillgång", value: 0, ret: 0 });
+      renderAssets();
+      renderTable();
+      update();
+    }
+  });
+
+  $("#dist-year").addEventListener("change", e => {
+    state.distYear = +e.target.value;
+    update();
+  });
+
+  $("#chart").addEventListener("mousemove", onChartMove);
+  $("#chart").addEventListener("mouseleave", onChartLeave);
+
+  $("#layer-legend").addEventListener("click", e => {
+    const b = e.target.closest("button[data-layer]");
+    if (!b) return;
+    const k = b.dataset.layer;
+    state.layers[k] = !state.layers[k];
+    update();
+  });
+
+  $("#asset-legend").addEventListener("click", e => {
+    const b = e.target.closest("button[data-toggle]");
+    if (!b) return;
+    const id = +b.dataset.toggle;
+    state.hiddenAsset[id] = !state.hiddenAsset[id];
+    update();
+  });
+
+  $("#inflation").value = state.inflation;
+  $("#horizon").value = state.horizon;
+  $("#iskRate").value = state.iskRate;
+  $("#iskBase").value = display(state.iskBase);
+  renderAssets();
+  renderTable();
+  update();
+</script>
+</body>
+</html>
